@@ -34,3 +34,23 @@ No test was added: the change is lint tooling only, verified by running lint its
 1. **`vercel.json` `functions` block** lists routes that do not exist in this repo (`app/api/lottery/*`, `app/api/paid-polls/*`, `app/api/group-lottery/*`, `app/api/notifications`, `app/api/referral`, `app/api/ads`, `app/api/profile/[uid]`) and omits the `src/` prefix. It looks copied from another project. Safe to delete those entries? Left alone because it affects deployment config.
 2. **`X-Frame-Options: ALLOWALL`** in `vercel.json` is not a valid value (browsers ignore it, so framing is effectively unrestricted). Pi Browser needs framing, so the right fix is probably to drop the header and set `Content-Security-Policy: frame-ancestors 'self' https://*.minepi.com https://*.pinet.com`. Needs the owner's confirmation before changing, since a wrong value breaks the app inside Pi.
 3. **Creator `rewardPool`** is accepted from the client on prediction/challenge creation. Is it meant to be funded (debited from the creator's PPA) or purely a display number? TODO item 3 will bound it as non-negative, but whether it should be charged is a product decision.
+
+## 2026-12-08 — Require a session on the content-create routes (TODO item 2)
+
+### What changed
+
+- `src/app/api/{predictions,polls,challenges}/route.ts`: `POST` now calls `getSessionUser(req)` first and returns `401 {"error":"Not signed in"}` without a session. `creatorId` comes from the session user; any `creatorId` in the body is ignored. `GET` handlers unchanged.
+- `src/app/creator/new/{prediction,poll,challenge}/page.tsx`: no longer send `creatorId`. They already use `apiFetch`, which attaches the Pi bearer token.
+- `__tests__/create-routes-auth.test.ts` (new, 6 tests): for each route, with `@/lib/auth` and `@/lib/prisma` mocked, no session → 401 and nothing written; with a session → the row is created with the session user's id even when the body names another `creatorId`.
+
+### Verification
+
+- `npm ci` → OK
+- `npx tsc --noEmit` → exit 0
+- `npm run lint` → exit 0, 0 errors, 44 warnings (unchanged; TODO item 10)
+- `npm test` → 15 files, 347 tests passed (was 14 / 341)
+- `DATABASE_URL=postgresql://u:p@localhost:5432/db npm run build` → exit 0
+
+### Open questions
+
+- None new. Body validation (bad `durationDays`, missing `options`, etc. still 500) is TODO item 3; the `rewardPool` funding question from 2026-12-07 still stands.
