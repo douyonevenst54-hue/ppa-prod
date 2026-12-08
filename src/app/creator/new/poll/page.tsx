@@ -48,7 +48,6 @@ export default function CreatePollPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          creatorId: user.id,
           title: question.trim(),
           category,
           options: validOptions,

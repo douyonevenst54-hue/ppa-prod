@@ -29,7 +29,6 @@ export default function CreatePredictionPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          creatorId: user.id,
           title: title.trim(),
           category,
           options: ["Yes", "No"],

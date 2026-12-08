@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
   try {
@@ -41,9 +42,16 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  // The creator is whoever is signed in. A creatorId in the body is ignored,
+  // so nobody can publish content under another user's name.
+  const session = await getSessionUser(req);
+  if (!session) {
+    return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  }
+  const creatorId = session.id;
+
   try {
     const {
-      creatorId,
       title,
       category,
       options,
