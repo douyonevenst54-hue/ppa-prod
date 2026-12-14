@@ -19,6 +19,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
+        {/* Deliberately synchronous: window.Pi must exist before any client
+            code calls Pi.init/authenticate. */}
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
         <script src="https://sdk.minepi.com/pi-sdk.js" />
       </head>
       <body>
