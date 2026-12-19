@@ -53,3 +53,23 @@ No test was added: the change is lint tooling only, verified by running lint its
 ### Note for TODO item 3
 
 `src/app/creator/new/challenge/page.tsx` sends `durationDays: 365`, but item 3 bounds `durationDays` to 1–30. Item 3 has to either change that page or allow a longer range for challenges, or creator challenges will start failing with 400.
+
+## 2026-12-18 — TODO item 3 (zod validation on create routes): blocked on an owner decision
+
+Branch `claude/wizardly-hawking-6lrci7`, stacked on PR #6 (`claude/wizardly-hawking-p15vgi`, item 2, still unmerged). No code changed and no PR opened; item 3 stays unchecked.
+
+### Question for the owner
+
+TODO item 3 says to bound `durationDays` to a 1–30 integer on all three create routes. But `src/app/creator/new/challenge/page.tsx` always sends `durationDays: 365` and gives the creator no duration picker. So applying 1–30 to `POST /api/challenges` would make every creator challenge fail with 400. (The prediction and poll pages offer only small day choices, so 1–30 is fine there.)
+
+How long should a creator challenge stay live?
+
+- **A.** Apply 1–30 to challenges too, and change the challenge page to send ≤30 (e.g. 30, or add a day picker like the poll page). Creator challenges then expire after at most 30 days instead of a year.
+- **B.** Keep year-long challenges: validate challenges with their own range (e.g. 1–365) and predictions/polls with 1–30. Update the TODO wording.
+- **C.** Something else, e.g. the server ignores the client value and sets a fixed challenge lifetime.
+
+Everything else in item 3 is clear and ready to build once this is answered: zod schemas with title length (the pages cap it at 120 for predictions/polls and 60 for challenges), `category` limited to the Prisma `Category` enum, `difficulty` limited to `Difficulty`, non-empty `options` and `questions`, and non-negative integer `rewardPool`. Whether `rewardPool` should be charged (open question 3 from 2026-12-07) is still not decided. Item 3 only bounds it.
+
+### Verification
+
+None run: nothing changed except this log.
