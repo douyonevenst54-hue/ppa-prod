@@ -53,3 +53,26 @@ No test was added: the change is lint tooling only, verified by running lint its
 ### Note for TODO item 3
 
 `src/app/creator/new/challenge/page.tsx` sends `durationDays: 365`, but item 3 bounds `durationDays` to 1–30. Item 3 has to either change that page or allow a longer range for challenges, or creator challenges will start failing with 400.
+
+## 2026-12-21 — zod validation for the create routes
+
+### Done: TODO item 3
+
+- `src/lib/content-schemas.ts` (new): `CreatePredictionSchema`, `CreatePollSchema`, `CreateChallengeSchema` plus `readBody()`/`parseBody()`. Title trimmed, 1–120 chars; `category` and `difficulty` are the Prisma enums (`difficulty` defaults to `MEDIUM`); `options` 2–6 distinct non-empty strings up to 60 chars; `questions` 1–10, each with 2–4 distinct options, `correctAnswer` one of them and an integer `timeSeconds` 5–120; `rewardPool` a non-negative integer up to the Postgres INT max, defaulting to 0. Unknown keys (a legacy `creatorId`) are stripped.
+- `src/app/api/{predictions,polls,challenges}/route.ts`: `POST` validates after the session check and returns 400 `{ error, issues }` for a bad or non-JSON body; nothing reaches Prisma. `error` is one readable line (e.g. `durationDays: durationDays must be at most 30`) because the creator pages show `data.error` as-is.
+- `__tests__/content-schemas.test.ts` (new, 62 tests): accepted/rejected cases for each schema, and for each route: 400 on an invalid body, 400 on non-JSON, 400 on an out-of-range `durationDays`, 200 on a valid body, and the values passed to Prisma.
+
+**`durationDays` decision:** 1–30 integer for predictions and polls, as the item says (their pages offer 1/3/7/14). Challenges allow **1–365**, because `src/app/creator/new/challenge/page.tsx` publishes with `durationDays: 365`; capping them at 30 would have made every creator challenge fail with 400. If challenges should also be capped at 30, the page needs changing at the same time as the schema.
+
+**`rewardPool`:** only bounded (non-negative integer). Whether it should be debited from the creator is still open question 3 from 2026-12-07.
+
+### Verification
+
+- `npm run lint` → exit 0, 0 errors, 42 warnings (was 44: the unused `options`/`weighted` destructures in the routes are gone)
+- `npx tsc --noEmit` → exit 0
+- `npm test` → 16 files, 412 tests passed
+- `DATABASE_URL=postgresql://u:p@localhost:5432/db npm run build` → exit 0
+
+### Left open
+
+- The prediction route validates `options` but still does not store it (predictions are Yes/No and `Content` has no options column). Unchanged behaviour; noting it in case custom prediction options were intended.
