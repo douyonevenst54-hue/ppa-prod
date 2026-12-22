@@ -76,3 +76,28 @@ No test was added: the change is lint tooling only, verified by running lint its
 ### Left open
 
 - The prediction route validates `options` but still does not store it (predictions are Yes/No and `Content` has no options column). Unchanged behaviour; noting it in case custom prediction options were intended.
+
+## 2026-12-21 — Wallet and creator stats answer for the session user only
+
+Branch `claude/wizardly-hawking-ig4zzx`, stacked on PR #7 (`claude/wizardly-hawking-nphpqa`, item 3), which is still open.
+
+### Done: TODO item 4
+
+- `src/app/api/wallet/route.ts`, `src/app/api/creator/stats/route.ts`: `GET` calls `getSessionUser(req)` first and returns 401 `Not signed in` without a session. A `userId` in the query is ignored. Response shapes are unchanged.
+- `src/app/wallet/page.tsx`, `src/app/creator/page.tsx`: no longer send `userId`. The profile is restored from `localStorage` on reload, so a page can have a user but no valid Pi token; it now shows the existing "Sign in with Pi" screen then, instead of an empty wallet or zeroed stats, and loads the data again after sign-in.
+- `src/lib/pi-session.ts`: `apiFetch`'s silent re-authentication now calls `Pi.init` before `Pi.authenticate`. After a reload in Pi Browser the cached-profile path in `usePiAuth` returns before its own `Pi.init`, so the wallet, which needs a token from now on, could have asked returning players to sign in again on every visit. This helps every other `apiFetch` page too.
+- `__tests__/session-scoped-reads.test.ts` (new, 8 tests): for both routes, 401 with nothing read from the database, with and without a `userId`; signed in, someone else's `userId` still returns the session user's data. All 8 fail against the old routes.
+- `__tests__/api-fetch-refresh.test.ts` (new, 2 tests): `apiFetch` with no token initialises the SDK, re-authenticates and sends the token (fails against the old code); with no way to get one it throws `NotSignedInError`.
+
+### Verification
+
+- `npm run lint` → exit 0, 0 errors, 40 warnings (was 42)
+- `npx tsc --noEmit` → exit 0
+- `npm test` → 18 files, 422 tests passed
+- `DATABASE_URL=postgresql://u:p@localhost:5432/db npm run build` → exit 0
+
+### Left open
+
+- Not tried in the real Pi Browser: the SDK is a stand-in in the tests. Worth one check after deploy: open the app, reload, open Wallet; it should load without asking to sign in.
+- The two pages' expired-session screens have no automated test (the repo has no component test setup); they are covered by typecheck, lint and build only.
+- `GET /api/user/[id]` still returns `ppaBalance` and `piUserId` to anyone. That is TODO item 5.
