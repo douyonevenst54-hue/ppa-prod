@@ -101,3 +101,22 @@ Branch `claude/wizardly-hawking-ig4zzx`, stacked on PR #7 (`claude/wizardly-hawk
 - Not tried in the real Pi Browser: the SDK is a stand-in in the tests. Worth one check after deploy: open the app, reload, open Wallet; it should load without asking to sign in.
 - The two pages' expired-session screens have no automated test (the repo has no component test setup); they are covered by typecheck, lint and build only.
 - `GET /api/user/[id]` still returns `ppaBalance` and `piUserId` to anyone. That is TODO item 5.
+
+## 2026-12-22 — `GET /api/user/[id]` shows private fields to their owner only
+
+This branch goes straight to `main` and carries the commits of the open PRs #6, #7 and #8. Merging it lands all of them; or merge those first and it shrinks to this item.
+
+**Done**
+- The route returns `piUserId` and `ppaBalance` only when the id is the signed-in user. Everyone else gets the public stats. A token that no longer works gets a 401, so the app signs in again.
+- New `src/lib/own-user.ts` (`fetchOwnUser`) sends the token and refuses the public record. `usePiAuth` uses it to restore and refresh the player; `AuthProvider` had its own copy of the refresh, now removed.
+- After a reload in Pi Browser there is no token yet, so the app now goes straight to Pi sign-in instead of showing the player from the saved id. The player appears once Pi answers.
+- New `__tests__/user-route.test.ts` (9 tests).
+
+**Verification**
+- `npm run lint`: 0 errors, 40 warnings (unchanged)
+- `npx tsc --noEmit`: exit 0
+- `npm test`: 19 files, 431 tests passed
+- `npm run build` with a placeholder `DATABASE_URL`: exit 0
+
+**Left open / questions for the owner**
+- **Check in the real Pi Browser before or right after deploying:** open the app signed in, reload, and see that you are still signed in with the right balance. The hook itself has no automated test.
