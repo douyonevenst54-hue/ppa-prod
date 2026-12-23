@@ -34,3 +34,22 @@ No test was added: the change is lint tooling only, verified by running lint its
 1. **`vercel.json` `functions` block** lists routes that do not exist in this repo (`app/api/lottery/*`, `app/api/paid-polls/*`, `app/api/group-lottery/*`, `app/api/notifications`, `app/api/referral`, `app/api/ads`, `app/api/profile/[uid]`) and omits the `src/` prefix. It looks copied from another project. Safe to delete those entries? Left alone because it affects deployment config.
 2. **`X-Frame-Options: ALLOWALL`** in `vercel.json` is not a valid value (browsers ignore it, so framing is effectively unrestricted). Pi Browser needs framing, so the right fix is probably to drop the header and set `Content-Security-Policy: frame-ancestors 'self' https://*.minepi.com https://*.pinet.com`. Needs the owner's confirmation before changing, since a wrong value breaks the app inside Pi.
 3. **Creator `rewardPool`** is accepted from the client on prediction/challenge creation. Is it meant to be funded (debited from the creator's PPA) or purely a display number? TODO item 3 will bound it as non-negative, but whether it should be charged is a product decision.
+
+## 2026-12-18 — Require a session to create predictions, polls and challenges
+
+### Done: TODO item 2
+
+- `src/app/api/{predictions,polls,challenges}/route.ts`: `POST` now calls `getSessionUser(req)` first and returns 401 `Not signed in` without one. `creatorId` comes from `session.id`; a `creatorId` in the body is ignored, so nobody can publish as another user.
+- `src/app/creator/new/{prediction,poll,challenge}/page.tsx`: `creatorId` dropped from the request bodies. The pages already used `apiFetch`, which sends the Pi bearer token, so no other client change was needed.
+- `__tests__/create-routes-auth.test.ts` (new, 9 tests): for each route, with `@/lib/auth` and Prisma mocked: no session → 401 and nothing written; session plus a forged body `creatorId` → created as the session user; session and no body `creatorId` → created as the session user.
+
+### Verification
+
+- `npm run lint` → exit 0, 0 errors, 44 warnings (unchanged)
+- `npx tsc --noEmit` → exit 0
+- `npm test` → 15 files, 350 tests passed
+- `DATABASE_URL=postgresql://u:p@localhost:5432/db npm run build` → exit 0
+
+### Note for TODO item 3
+
+`src/app/creator/new/challenge/page.tsx` sends `durationDays: 365`, but item 3 bounds `durationDays` to 1–30. Item 3 has to either change that page or allow a longer range for challenges, or creator challenges will start failing with 400.
