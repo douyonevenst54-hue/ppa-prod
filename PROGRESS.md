@@ -120,3 +120,21 @@ This branch goes straight to `main` and carries the commits of the open PRs #6, 
 
 **Left open / questions for the owner**
 - **Check in the real Pi Browser before or right after deploying:** open the app signed in, reload, and see that you are still signed in with the right balance. The hook itself has no automated test.
+
+## 2026-12-23 — `POST /api/admin/resolve` uses the shared admin list
+
+This branch goes straight to `main` and carries the commit of the open PR #9. Merging it lands both; or merge #9 first and it shrinks to this item.
+
+**Done**
+- The route now calls `isAdminUsername()` like the other admin routes. Its own list became empty when `PPA_ADMIN_USERNAMES` was set but blank, which locked every admin out of settling markets.
+- New `__tests__/admin-resolve-auth.test.ts` (4 tests).
+
+**Verification**
+- `npm run lint`: 0 errors, 40 warnings (unchanged)
+- `npx tsc --noEmit`: exit 0
+- `npm test`: 20 files, 435 tests passed
+- `npm run build` with a placeholder `DATABASE_URL`: exit 0
+
+**Left open / questions for the owner**
+- The Vercel preview of PR #9 failed with "Resource provisioning failed" about one second after it started, before any code was built. The same code builds here. Redeploy it if you want a green preview.
+- The Pi Browser check asked for in the last entry still applies.
