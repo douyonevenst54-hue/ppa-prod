@@ -136,5 +136,5 @@ This branch goes straight to `main` and carries the commit of the open PR #9. Me
 - `npm run build` with a placeholder `DATABASE_URL`: exit 0
 
 **Left open / questions for the owner**
-- The Vercel preview of PR #9 failed with "Resource provisioning failed" about one second after it started, before any code was built. The same code builds here. Redeploy it if you want a green preview.
+- The Vercel preview of PR #9 and of this one failed with "Resource provisioning failed" before any code was built. Each preview gets its own database copy, and the Neon project `neon-celeste-car` has 10 branches, which looks like the plan limit. Deleting old `preview/…` branches there and redeploying should fix it. None were deleted here.
 - The Pi Browser check asked for in the last entry still applies.
