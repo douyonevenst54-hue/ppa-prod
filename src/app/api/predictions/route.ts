@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
+import { readBody, CreatePredictionSchema } from "@/lib/content-schemas";
 
 export async function GET(req: NextRequest) {
   try {
@@ -50,14 +51,16 @@ export async function POST(req: NextRequest) {
   }
   const creatorId = session.id;
 
+  // A bad body is a 400 with a readable message, not a 500 from Prisma.
+  const parsed = await readBody(req, CreatePredictionSchema);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error, issues: parsed.issues }, { status: 400 });
+  }
+
   try {
-    const {
-      title,
-      category,
-      options,
-      durationDays,
-      rewardPool,
-    } = await req.json();
+    // options is validated (two to six distinct answers) but not stored:
+    // predictions are Yes/No and Content has no options column.
+    const { title, category, durationDays, rewardPool } = parsed.data;
 
     const endsAt = new Date();
     endsAt.setDate(endsAt.getDate() + durationDays);
@@ -69,7 +72,7 @@ export async function POST(req: NextRequest) {
         category,
         type: "prediction",
         status: "ACTIVE",
-        rewardPool: rewardPool || 0,
+        rewardPool,
         endsAt,
       },
     });
