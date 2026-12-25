@@ -138,3 +138,24 @@ This branch goes straight to `main` and carries the commit of the open PR #9. Me
 **Left open / questions for the owner**
 - The Vercel preview of PR #9 and of this one failed with "Resource provisioning failed" before any code was built. Each preview gets its own database copy, and the Neon project `neon-celeste-car` has 10 branches, which looks like the plan limit. Deleting old `preview/…` branches there and redeploying should fix it. None were deleted here.
 - The Pi Browser check asked for in the last entry still applies.
+
+## 2026-12-24 — npm audit findings cleared
+
+This branch goes straight to `main` and carries the commits of the open PRs #9 and #10. Merging it lands all of them; or merge those first and it shrinks to this item.
+
+**Done**
+- `npm audit` went from 21 findings (3 critical, 12 high) to 0, development tools included.
+- `next` 16.2.4 → 16.5.3, `zod` → 4.6.7, `vitest` → 4.1.12, plus `npm audit fix` for the rest.
+- Removed four packages nothing imports: `@anthropic-ai/sdk`, `pusher`, `pusher-js`, `@stellar/stellar-sdk`.
+
+**Verification**
+- `npm ci` from the new lock file, `npm audit`: 0 vulnerabilities
+- `npm run lint`: 0 errors, 40 warnings (unchanged)
+- `npx tsc --noEmit`: exit 0
+- `npm test`: 435 tests passed
+- `npm run build` with placeholder env vars: exit 0
+- Started the built app on an empty throwaway Postgres: home, predictions, polls, challenges, leaderboard and wallet pages answer 200, and creating a prediction without signing in answers 401
+
+**Left open / questions for the owner**
+- Pi sign-in and payments were not tried on the new Next.js version. Check them once in Pi Browser before merging.
+- `npm audit fix` on npm 10 crashes on this project. I used npm 11 for the lock file; `npm ci` works with npm 10.
