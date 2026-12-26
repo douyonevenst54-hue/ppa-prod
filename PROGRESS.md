@@ -159,3 +159,23 @@ This branch goes straight to `main` and carries the commits of the open PRs #9 a
 **Left open / questions for the owner**
 - Pi sign-in and payments were not tried on the new Next.js version. Check them once in Pi Browser before merging.
 - `npm audit fix` on npm 10 crashes on this project. I used npm 11 for the lock file; `npm ci` works with npm 10.
+
+## 2026-12-25 — Tests for the Pi payment routes
+
+This branch goes straight to `main` and carries the commits of the open PRs #9, #10 and #11. Merging it lands all of them; or merge those first and it shrinks to this item.
+
+**Done**
+- New `__tests__/pi-payment-routes.test.ts` (46 tests) for the four approve and complete routes: no session, someone else's payment, wrong amounts, Pi refusing or down, and replays. No app code changed.
+- The real crediting and ledger code runs against an in-memory database, so the tests check the balance itself.
+
+**Verification**
+- `npm test`: 481 tests passed
+- `npm run lint`: 0 errors, 40 warnings (unchanged)
+- `npx tsc --noEmit`, `npm run build` with placeholder env vars: exit 0
+- Broke the code on purpose four ways (each of the three ownership checks, and the key that prevents a double credit): the tests failed each time
+- Nothing was tested against the real Pi API
+
+**Left open / questions for the owner**
+- Bug found, not fixed: if `/api/ppa/topup/complete` is called twice for one payment and Pi refuses the second call, the top-up is marked `FAILED` although the PPA was credited. The balance stays right; the record is wrong. Should I fix it?
+- No route checks the payment's memo, which the TODO item mentioned, so there is nothing to test. The amount and the owner are checked against Pi's record. Is that enough?
+- The Pi Browser check from the last entries still applies.
