@@ -53,3 +53,129 @@ No test was added: the change is lint tooling only, verified by running lint its
 ### Note for TODO item 3
 
 `src/app/creator/new/challenge/page.tsx` sends `durationDays: 365`, but item 3 bounds `durationDays` to 1–30. Item 3 has to either change that page or allow a longer range for challenges, or creator challenges will start failing with 400.
+
+## 2026-12-21 — zod validation for the create routes
+
+### Done: TODO item 3
+
+- `src/lib/content-schemas.ts` (new): `CreatePredictionSchema`, `CreatePollSchema`, `CreateChallengeSchema` plus `readBody()`/`parseBody()`. Title trimmed, 1–120 chars; `category` and `difficulty` are the Prisma enums (`difficulty` defaults to `MEDIUM`); `options` 2–6 distinct non-empty strings up to 60 chars; `questions` 1–10, each with 2–4 distinct options, `correctAnswer` one of them and an integer `timeSeconds` 5–120; `rewardPool` a non-negative integer up to the Postgres INT max, defaulting to 0. Unknown keys (a legacy `creatorId`) are stripped.
+- `src/app/api/{predictions,polls,challenges}/route.ts`: `POST` validates after the session check and returns 400 `{ error, issues }` for a bad or non-JSON body; nothing reaches Prisma. `error` is one readable line (e.g. `durationDays: durationDays must be at most 30`) because the creator pages show `data.error` as-is.
+- `__tests__/content-schemas.test.ts` (new, 62 tests): accepted/rejected cases for each schema, and for each route: 400 on an invalid body, 400 on non-JSON, 400 on an out-of-range `durationDays`, 200 on a valid body, and the values passed to Prisma.
+
+**`durationDays` decision:** 1–30 integer for predictions and polls, as the item says (their pages offer 1/3/7/14). Challenges allow **1–365**, because `src/app/creator/new/challenge/page.tsx` publishes with `durationDays: 365`; capping them at 30 would have made every creator challenge fail with 400. If challenges should also be capped at 30, the page needs changing at the same time as the schema.
+
+**`rewardPool`:** only bounded (non-negative integer). Whether it should be debited from the creator is still open question 3 from 2026-12-07.
+
+### Verification
+
+- `npm run lint` → exit 0, 0 errors, 42 warnings (was 44: the unused `options`/`weighted` destructures in the routes are gone)
+- `npx tsc --noEmit` → exit 0
+- `npm test` → 16 files, 412 tests passed
+- `DATABASE_URL=postgresql://u:p@localhost:5432/db npm run build` → exit 0
+
+### Left open
+
+- The prediction route validates `options` but still does not store it (predictions are Yes/No and `Content` has no options column). Unchanged behaviour; noting it in case custom prediction options were intended.
+
+## 2026-12-21 — Wallet and creator stats answer for the session user only
+
+Branch `claude/wizardly-hawking-ig4zzx`, stacked on PR #7 (`claude/wizardly-hawking-nphpqa`, item 3), which is still open.
+
+### Done: TODO item 4
+
+- `src/app/api/wallet/route.ts`, `src/app/api/creator/stats/route.ts`: `GET` calls `getSessionUser(req)` first and returns 401 `Not signed in` without a session. A `userId` in the query is ignored. Response shapes are unchanged.
+- `src/app/wallet/page.tsx`, `src/app/creator/page.tsx`: no longer send `userId`. The profile is restored from `localStorage` on reload, so a page can have a user but no valid Pi token; it now shows the existing "Sign in with Pi" screen then, instead of an empty wallet or zeroed stats, and loads the data again after sign-in.
+- `src/lib/pi-session.ts`: `apiFetch`'s silent re-authentication now calls `Pi.init` before `Pi.authenticate`. After a reload in Pi Browser the cached-profile path in `usePiAuth` returns before its own `Pi.init`, so the wallet, which needs a token from now on, could have asked returning players to sign in again on every visit. This helps every other `apiFetch` page too.
+- `__tests__/session-scoped-reads.test.ts` (new, 8 tests): for both routes, 401 with nothing read from the database, with and without a `userId`; signed in, someone else's `userId` still returns the session user's data. All 8 fail against the old routes.
+- `__tests__/api-fetch-refresh.test.ts` (new, 2 tests): `apiFetch` with no token initialises the SDK, re-authenticates and sends the token (fails against the old code); with no way to get one it throws `NotSignedInError`.
+
+### Verification
+
+- `npm run lint` → exit 0, 0 errors, 40 warnings (was 42)
+- `npx tsc --noEmit` → exit 0
+- `npm test` → 18 files, 422 tests passed
+- `DATABASE_URL=postgresql://u:p@localhost:5432/db npm run build` → exit 0
+
+### Left open
+
+- Not tried in the real Pi Browser: the SDK is a stand-in in the tests. Worth one check after deploy: open the app, reload, open Wallet; it should load without asking to sign in.
+- The two pages' expired-session screens have no automated test (the repo has no component test setup); they are covered by typecheck, lint and build only.
+- `GET /api/user/[id]` still returns `ppaBalance` and `piUserId` to anyone. That is TODO item 5.
+
+## 2026-12-22 — `GET /api/user/[id]` shows private fields to their owner only
+
+This branch goes straight to `main` and carries the commits of the open PRs #6, #7 and #8. Merging it lands all of them; or merge those first and it shrinks to this item.
+
+**Done**
+- The route returns `piUserId` and `ppaBalance` only when the id is the signed-in user. Everyone else gets the public stats. A token that no longer works gets a 401, so the app signs in again.
+- New `src/lib/own-user.ts` (`fetchOwnUser`) sends the token and refuses the public record. `usePiAuth` uses it to restore and refresh the player; `AuthProvider` had its own copy of the refresh, now removed.
+- After a reload in Pi Browser there is no token yet, so the app now goes straight to Pi sign-in instead of showing the player from the saved id. The player appears once Pi answers.
+- New `__tests__/user-route.test.ts` (9 tests).
+
+**Verification**
+- `npm run lint`: 0 errors, 40 warnings (unchanged)
+- `npx tsc --noEmit`: exit 0
+- `npm test`: 19 files, 431 tests passed
+- `npm run build` with a placeholder `DATABASE_URL`: exit 0
+
+**Left open / questions for the owner**
+- **Check in the real Pi Browser before or right after deploying:** open the app signed in, reload, and see that you are still signed in with the right balance. The hook itself has no automated test.
+
+## 2026-12-23 — `POST /api/admin/resolve` uses the shared admin list
+
+This branch goes straight to `main` and carries the commit of the open PR #9. Merging it lands both; or merge #9 first and it shrinks to this item.
+
+**Done**
+- The route now calls `isAdminUsername()` like the other admin routes. Its own list became empty when `PPA_ADMIN_USERNAMES` was set but blank, which locked every admin out of settling markets.
+- New `__tests__/admin-resolve-auth.test.ts` (4 tests).
+
+**Verification**
+- `npm run lint`: 0 errors, 40 warnings (unchanged)
+- `npx tsc --noEmit`: exit 0
+- `npm test`: 20 files, 435 tests passed
+- `npm run build` with a placeholder `DATABASE_URL`: exit 0
+
+**Left open / questions for the owner**
+- The Vercel preview of PR #9 and of this one failed with "Resource provisioning failed" before any code was built. Each preview gets its own database copy, and the Neon project `neon-celeste-car` has 10 branches, which looks like the plan limit. Deleting old `preview/…` branches there and redeploying should fix it. None were deleted here.
+- The Pi Browser check asked for in the last entry still applies.
+
+## 2026-12-24 — npm audit findings cleared
+
+This branch goes straight to `main` and carries the commits of the open PRs #9 and #10. Merging it lands all of them; or merge those first and it shrinks to this item.
+
+**Done**
+- `npm audit` went from 21 findings (3 critical, 12 high) to 0, development tools included.
+- `next` 16.2.4 → 16.5.3, `zod` → 4.6.7, `vitest` → 4.1.12, plus `npm audit fix` for the rest.
+- Removed four packages nothing imports: `@anthropic-ai/sdk`, `pusher`, `pusher-js`, `@stellar/stellar-sdk`.
+
+**Verification**
+- `npm ci` from the new lock file, `npm audit`: 0 vulnerabilities
+- `npm run lint`: 0 errors, 40 warnings (unchanged)
+- `npx tsc --noEmit`: exit 0
+- `npm test`: 435 tests passed
+- `npm run build` with placeholder env vars: exit 0
+- Started the built app on an empty throwaway Postgres: home, predictions, polls, challenges, leaderboard and wallet pages answer 200, and creating a prediction without signing in answers 401
+
+**Left open / questions for the owner**
+- Pi sign-in and payments were not tried on the new Next.js version. Check them once in Pi Browser before merging.
+- `npm audit fix` on npm 10 crashes on this project. I used npm 11 for the lock file; `npm ci` works with npm 10.
+
+## 2026-12-25 — Tests for the Pi payment routes
+
+This branch goes straight to `main` and carries the commits of the open PRs #9, #10 and #11. Merging it lands all of them; or merge those first and it shrinks to this item.
+
+**Done**
+- New `__tests__/pi-payment-routes.test.ts` (46 tests) for the four approve and complete routes: no session, someone else's payment, wrong amounts, Pi refusing or down, and replays. No app code changed.
+- The real crediting and ledger code runs against an in-memory database, so the tests check the balance itself.
+
+**Verification**
+- `npm test`: 481 tests passed
+- `npm run lint`: 0 errors, 40 warnings (unchanged)
+- `npx tsc --noEmit`, `npm run build` with placeholder env vars: exit 0
+- Broke the code on purpose four ways (each of the three ownership checks, and the key that prevents a double credit): the tests failed each time
+- Nothing was tested against the real Pi API
+
+**Left open / questions for the owner**
+- Bug found, not fixed: if `/api/ppa/topup/complete` is called twice for one payment and Pi refuses the second call, the top-up is marked `FAILED` although the PPA was credited. The balance stays right; the record is wrong. Should I fix it?
+- No route checks the payment's memo, which the TODO item mentioned, so there is nothing to test. The amount and the owner are checked against Pi's record. Is that enough?
+- The Pi Browser check from the last entries still applies.
