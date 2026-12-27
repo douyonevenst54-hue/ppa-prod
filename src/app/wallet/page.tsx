@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
-import { apiFetch } from "@/lib/pi-session";
+import { apiFetch, NotSignedInError } from "@/lib/pi-session";
 import SignedOut from "@/components/SignedOut";
 
 interface Transaction {
@@ -60,18 +60,28 @@ export default function WalletPage() {
   const { user, status } = useAuth();
   const [wallet, setWallet] = useState<WalletData | null>(null);
   const [loading, setLoading] = useState(true);
+  // The profile can be restored from cache while the Pi token is missing or
+  // expired. Then there is a user but no session, and the route answers 401.
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   useEffect(() => {
     if (!user?.id) return;
     fetchWallet();
-  }, [user?.id]);
+    // Keyed on the user object, not its id: signing in again after an expired
+    // session gives the same id, and this has to run again.
+  }, [user]);
 
   async function fetchWallet() {
     try {
-      const res = await apiFetch(`/api/wallet?userId=${user?.id}`);
+      const res = await apiFetch("/api/wallet");
       const data = await res.json();
       setWallet(data);
+      setSessionExpired(false);
     } catch (err) {
+      if (err instanceof NotSignedInError) {
+        setSessionExpired(true);
+        return;
+      }
       console.error("Failed to fetch wallet:", err);
     } finally {
       setLoading(false);
@@ -80,8 +90,8 @@ export default function WalletPage() {
 
   // The fetch above early-returns when nobody is signed in, so setLoading(false)
   // never ran and this spinner was permanent for every signed-out visitor.
-  if (!user) {
-    if (status === "loading") {
+  if (!user || sessionExpired) {
+    if (!user && status === "loading") {
       return (
         <div style={{ padding: 16, textAlign: "center", paddingTop: 80, color: "var(--text-secondary)" }}>
           Loading wallet...

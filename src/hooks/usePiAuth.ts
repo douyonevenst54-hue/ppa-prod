@@ -10,6 +10,7 @@ import {
 } from "@/lib/pi-session";
 import { startWebSignIn, webSignInConfigured } from "@/lib/web-signin";
 import { SIGNIN_FLAG } from "@/lib/pi-oauth";
+import { fetchOwnUser } from "@/lib/own-user";
 
 export interface PPAUser {
   id: string;
@@ -115,18 +116,17 @@ export function usePiAuth() {
       setOrigin("web");
     }
 
+    // Without a token the server only returns the public record, so there is
+    // nothing to restore: initPiAuth gets a token and the full record together.
     const cached = localStorage.getItem("ppa_user");
-    if (cached) {
+    if (cached && restored) {
       try {
         const parsed = JSON.parse(cached);
         // Take the SERVER's record, not the cached one. The cache is only a
         // hint about who we are; every field comes back fresh.
-        fetch(`/api/user/${parsed.id}`)
-          .then(async (r) => {
-            if (!r.ok) throw new Error("stale");
-            const data = await r.json();
-            const fresh = (data.user ?? data) as PPAUser;
-            if (!fresh?.id) throw new Error("stale");
+        fetchOwnUser<PPAUser>(parsed.id)
+          .then((fresh) => {
+            if (!fresh) throw new Error("stale");
             setUser(fresh);
             setStatus("authenticated");
           })
@@ -434,11 +434,8 @@ export function usePiAuth() {
   const refreshUser = useCallback(async () => {
     if (!user?.id) return;
     try {
-      const res = await fetch(`/api/user/${user.id}`);
-      if (!res.ok) return;
-      const data = await res.json();
-      const fresh = (data.user ?? data) as PPAUser;
-      if (fresh?.id) {
+      const fresh = await fetchOwnUser<PPAUser>(user.id);
+      if (fresh) {
         setUser(fresh);
         cacheIdentity(fresh);
       }

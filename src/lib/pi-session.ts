@@ -140,12 +140,25 @@ async function refreshSession(): Promise<string | null> {
   if (!isPiBrowser()) return null;
 
   try {
-    const Pi = (window as unknown as { Pi: { authenticate: (s: readonly string[], cb: (p: unknown) => void) => Promise<{ accessToken: string }> } }).Pi;
-    const auth = await Promise.race([
-      Pi.authenticate([...PI_SCOPES], () => {
+    const Pi = (window as unknown as { Pi: {
+      init: (c: { version: string; sandbox?: boolean }) => void | Promise<void>;
+      authenticate: (s: readonly string[], cb: (p: unknown) => void) => Promise<{ accessToken: string }>;
+    } }).Pi;
+    // On a reload usePiAuth restores the player from cache and returns before
+    // its own Pi.init, so this can be the first SDK call of the page, and the SDK
+    // has to be initialised before authenticate().
+    const authenticate = async () => {
+      await Pi.init({
+        version: '2.0',
+        sandbox: process.env.NEXT_PUBLIC_PI_SANDBOX === 'true',
+      });
+      return Pi.authenticate([...PI_SCOPES], () => {
         // Incomplete payment from a previous session. The top-up flow handles
         // completion; nothing to do here.
-      }),
+      });
+    };
+    const auth = await Promise.race([
+      authenticate(),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), SDK_AUTH_TIMEOUT_MS)),
     ]);
     if (!auth) return null;

@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
-import { apiFetch } from "@/lib/pi-session";
+import { apiFetch, NotSignedInError } from "@/lib/pi-session";
 import SignedOut from "@/components/SignedOut";
 
 interface CreatorStats {
@@ -24,18 +24,28 @@ export default function CreatorPage() {
     challenges: 0,
   });
   const [loading, setLoading] = useState(true);
+  // The profile can be restored from cache while the Pi token is missing or
+  // expired. Then there is a user but no session, and the route answers 401.
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   useEffect(() => {
     if (!user?.id) return;
     fetchStats();
-  }, [user?.id]);
+    // Keyed on the user object, not its id: signing in again after an expired
+    // session gives the same id, and this has to run again.
+  }, [user]);
 
   async function fetchStats() {
     try {
-      const res = await apiFetch(`/api/creator/stats?userId=${user?.id}`);
+      const res = await apiFetch("/api/creator/stats");
       const data = await res.json();
       if (data.stats) setStats(data.stats);
+      setSessionExpired(false);
     } catch (err) {
+      if (err instanceof NotSignedInError) {
+        setSessionExpired(true);
+        return;
+      }
       console.error("Failed to fetch creator stats:", err);
     } finally {
       setLoading(false);
@@ -45,7 +55,7 @@ export default function CreatorPage() {
   // Without this the page rendered its zero-initialised stats to a signed-out
   // visitor — "0 PPA earned, 0 predictions" presented as their own record,
   // which is a number the app invented rather than one it knows.
-  if (!user && status !== "loading") {
+  if (sessionExpired || (!user && status !== "loading")) {
     return (
       <SignedOut title="Creator hub">
         Write predictions, polls and challenges for other players, and earn PPA

@@ -44,26 +44,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
+import { isAdminUsername } from "@/lib/admin";
 import { award } from "@/lib/ppa/award";
 import { computePredictionReward, reputationDelta } from "@/lib/ppa/rewards";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** Comma-separated Pi usernames. Set PPA_ADMIN_USERNAMES in Vercel. */
-const ADMIN_USERNAMES = new Set(
-  (process.env.PPA_ADMIN_USERNAMES ?? "douyonevenst54")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean),
-);
-
 /** Predictions settled per invocation. Keeps us inside the function timeout. */
 const BATCH_SIZE = 200;
 
 export async function POST(req: NextRequest) {
   const session = await getSessionUser(req);
-  if (!session || !ADMIN_USERNAMES.has(session.username)) {
+  if (!session || !isAdminUsername(session.username)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

@@ -53,7 +53,7 @@ const AUTHED = [
 const PUBLIC = [
   "/api/leaderboard",
   "/api/profile/",
-  "/api/user/",
+  "/api/user/", // public subset; your own record goes through fetchOwnUser()
   "/api/ecosystem/",
   "/api/auth/pi",
   "/api/emblem/", // public image + metadata; the bare /api/emblem above is the owner's

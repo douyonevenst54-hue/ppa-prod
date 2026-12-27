@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
+import { readBody, CreatePollSchema } from "@/lib/content-schemas";
 
 export async function GET(req: NextRequest) {
   try {
@@ -51,14 +52,14 @@ export async function POST(req: NextRequest) {
   }
   const creatorId = session.id;
 
+  // A bad body is a 400 with a readable message, not a 500 from Prisma.
+  const parsed = await readBody(req, CreatePollSchema);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error, issues: parsed.issues }, { status: 400 });
+  }
+
   try {
-    const {
-      title,
-      category,
-      options,
-      durationDays,
-      weighted,
-    } = await req.json();
+    const { title, category, options, durationDays } = parsed.data;
 
     const endsAt = new Date();
     endsAt.setDate(endsAt.getDate() + durationDays);
@@ -72,7 +73,7 @@ export async function POST(req: NextRequest) {
         status: "ACTIVE",
         endsAt,
         pollOptions: {
-          create: options.map((text: string) => ({ text })),
+          create: options.map((text) => ({ text })),
         },
       },
       include: { pollOptions: true },
