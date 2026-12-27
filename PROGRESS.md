@@ -179,3 +179,22 @@ This branch goes straight to `main` and carries the commits of the open PRs #9, 
 - Bug found, not fixed: if `/api/ppa/topup/complete` is called twice for one payment and Pi refuses the second call, the top-up is marked `FAILED` although the PPA was credited. The balance stays right; the record is wrong. Should I fix it?
 - No route checks the payment's memo, which the TODO item mentioned, so there is nothing to test. The amount and the owner are checked against Pi's record. Is that enough?
 - The Pi Browser check from the last entries still applies.
+
+## 2026-12-26 — README
+
+This branch goes straight to `main` and carries the commits of the open PRs #9, #10, #11 and #12. Merging it lands all of them; or merge those first and it shrinks to this item.
+
+**Done**
+- New `README.md`: what the app is, local setup, commands, database changes, every environment variable and what happens without it, and links to the other documents. No app code changed.
+- New `__tests__/readme-env.test.ts` fails if the README's list and the variables the app reads differ.
+
+**Verification**
+- Followed the setup steps on an empty throwaway Postgres: the migrations apply and match the schema, 108 questions load, and the app's main pages open. Signing in was not tried.
+- `npm test`: 482 tests passed
+- `npm run lint`: 0 errors, 40 warnings (unchanged)
+- `npx tsc --noEmit`, `npm run build` with a placeholder database: exit 0
+
+**Left open / questions for the owner**
+- Bug found, not fixed: `npm run db:seed` crashes the second time it runs, because it looks for its demo rows under different ids than it saves them with. The README says to run it once. Should I fix it?
+- Still waiting from the last entries: the top-up wrongly marked `FAILED` when Pi refuses a repeated call, and the Pi Browser check before merging.
+- One TODO item is left: the ESLint warnings.
