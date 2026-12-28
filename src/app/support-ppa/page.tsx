@@ -41,29 +41,45 @@ function formatStake(n: number): string {
   return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 
+type StakerOutcome = { data: StakerResponse } | { error: string };
+
+async function requestStaker(refresh: boolean): Promise<StakerOutcome> {
+  try {
+    return { data: await apiJson<StakerResponse>(`/api/staker${refresh ? "?refresh=1" : ""}`) };
+  } catch (e) {
+    return {
+      error:
+        e instanceof NotSignedInError ? e.message : "Couldn't load your supporter status. Try again in a moment.",
+    };
+  }
+}
+
 export default function SupportPpaPage() {
   const [data, setData] = useState<StakerResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async (refresh = false) => {
-    setError(null);
-    if (refresh) setRefreshing(true);
-    try {
-      const res = await apiJson<StakerResponse>(`/api/staker${refresh ? "?refresh=1" : ""}`);
-      setData(res);
-    } catch (e) {
-      setError(
-        e instanceof NotSignedInError ? e.message : "Couldn't load your supporter status. Try again in a moment.",
-      );
-    } finally {
-      setRefreshing(false);
-    }
+  const show = useCallback((outcome: StakerOutcome) => {
+    if ("error" in outcome) setError(outcome.error);
+    else setData(outcome.data);
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let cancelled = false;
+    requestStaker(false).then((outcome) => {
+      if (!cancelled) show(outcome);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [show]);
+
+  async function checkAgain() {
+    setError(null);
+    setRefreshing(true);
+    show(await requestStaker(true));
+    setRefreshing(false);
+  }
 
   const tierColor = data ? TIER_COLORS[data.tier] : TIER_COLORS.NONE;
 
@@ -134,7 +150,7 @@ export default function SupportPpaPage() {
           )}
 
           <button
-            onClick={() => load(true)}
+            onClick={checkAgain}
             disabled={refreshing}
             className="btn-primary"
             style={{ width: "100%", marginTop: 14, opacity: refreshing ? 0.6 : 1 }}

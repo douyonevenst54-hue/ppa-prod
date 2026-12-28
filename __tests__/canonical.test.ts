@@ -184,18 +184,6 @@ describe("canonicalize: real mandate shape", () => {
       nonceSalt: "deadbeef".repeat(8),
     };
 
-    const expected =
-      '{"agentId":"agent_alpha_v1",' +
-      '"cap":"50.0",' +
-      '"expiresAt":"2026-05-12T00:00:00.000Z",' +
-      '"nonceSalt":"deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",' +
-      '"notBefore":"2026-05-05T00:00:00.000Z",' +
-      '"perTxCap":"5.0",' +
-      '"rateLimit":{"maxTx":10,"windowSeconds":3600},' +
-      '"scope":{"actions":["POLL_ENTRY","SPIN_WHEEL"],"appIds":["lopipo","ppa"]},' +
-      '"userId":"douyonevenst54",' +
-      '"v":1}';
-
     // Wait — v:1 is a number. canonicalize rejects numbers. This is a
     // deliberate test failure to make us notice: rateLimit values are also
     // numbers. We need to decide.

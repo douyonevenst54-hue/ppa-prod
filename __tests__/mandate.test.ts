@@ -13,8 +13,6 @@ import {
   VerifyRequest,
   VerifyResponse,
   ConsumeRequest,
-  ActionType,
-  RejectCode,
   cmpDecimal,
   addDecimal,
   MANDATE_VERSION,

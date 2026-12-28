@@ -24,7 +24,7 @@
  * advertising.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { apiFetch } from "@/lib/pi-session";
@@ -69,7 +69,11 @@ export default function DiscoverPage() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [filter, setFilter] = useState("ALL");
-  const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  // Loading until the answer on screen is the one for this filter and attempt.
+  const requestKey = `${filter}#${attempt}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const loading = loadedKey !== requestKey;
   const [failed, setFailed] = useState(false);
 
   const [showForm, setShowForm] = useState(false);
@@ -78,25 +82,31 @@ export default function DiscoverPage() {
   const [problems, setProblems] = useState<string[]>([]);
   const [sent, setSent] = useState("");
 
-  const load = useCallback(async (category: string) => {
-    setLoading(true);
-    setFailed(false);
-    try {
-      const res = await fetch(`/api/ecosystem/apps?category=${category}`);
-      if (!res.ok) throw new Error();
-      const data = await res.json();
-      setListings(data.listings ?? []);
-      setCounts(data.counts ?? {});
-    } catch {
-      setFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    load(filter);
-  }, [filter, load]);
+    let cancelled = false;
+
+    fetch(`/api/ecosystem/apps?category=${filter}`)
+      .then((res) => {
+        if (!res.ok) throw new Error();
+        return res.json();
+      })
+      .then((data) => {
+        if (cancelled) return;
+        setListings(data.listings ?? []);
+        setCounts(data.counts ?? {});
+        setFailed(false);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadedKey(requestKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [filter, requestKey]);
 
   async function submit() {
     if (submitting) return;
@@ -183,7 +193,7 @@ export default function DiscoverPage() {
             <button
               className="btn-primary"
               style={{ background: "transparent", border: "1px solid var(--border)" }}
-              onClick={() => load(filter)}
+              onClick={() => setAttempt((n) => n + 1)}
             >
               Try again
             </button>
@@ -214,7 +224,10 @@ export default function DiscoverPage() {
                     display: "flex", alignItems: "center", justifyContent: "center",
                     fontSize: 20, overflow: "hidden",
                   }}>
+                    {/* Partner logos live on any host, and next/image only loads
+                        from hosts listed in next.config. */}
                     {l.logoUrl
+                      // eslint-disable-next-line @next/next/no-img-element
                       ? <img src={l.logoUrl} alt="" width={40} height={40} style={{ objectFit: "cover" }} />
                       : (CATEGORY_ICON[l.category] ?? "✨")}
                   </div>

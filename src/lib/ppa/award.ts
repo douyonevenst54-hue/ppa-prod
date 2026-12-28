@@ -20,7 +20,6 @@
  * `piUserId`, not `userId`, to match the ledger's key.
  */
 
-import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { appendLedgerEntryTx, LedgerError } from "@/lib/ledger";
 import {

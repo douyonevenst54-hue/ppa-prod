@@ -10,7 +10,7 @@ function hashKey(key: string): string {
   return createHash("sha256").update(key, "utf8").digest("hex");
 }
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   try {
     const apps = await prisma.pPAApp.findMany({
       where: { status: "ACTIVE" },

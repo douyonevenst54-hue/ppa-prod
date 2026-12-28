@@ -97,8 +97,16 @@ export default function PredictionDetailPage() {
       .finally(() => setLoading(false));
   }, [predictionId]);
 
+  // The reward depends on how long is left, so keep it current while the page is
+  // open.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
   const hoursBeforeClose = prediction
-    ? Math.max(0, (new Date(prediction.endsAt).getTime() - Date.now()) / 3_600_000)
+    ? Math.max(0, (new Date(prediction.endsAt).getTime() - now) / 3_600_000)
     : 0;
 
   // The same function the server uses at resolution, so the number shown here

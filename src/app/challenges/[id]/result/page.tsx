@@ -16,7 +16,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { apiFetch } from "@/lib/pi-session";
 import { readAttempt, clearAttempt } from "@/lib/ppa/attempt";
@@ -50,6 +50,38 @@ const FRIENDLY_ERROR: Record<string, string> = {
   unauthenticated: "Sign in with Pi to save your result.",
 };
 
+async function scoreAttempt(
+  challengeId: string,
+): Promise<{ result: SubmitResponse } | { error: string }> {
+  const stash = readAttempt(challengeId);
+  if (!stash) {
+    return { error: "That attempt has expired. Play the challenge again to score it." };
+  }
+
+  try {
+    const res = await apiFetch("/api/challenges/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        answers: stash.answers,
+        secondsTaken: stash.secondsTaken,
+        contentId: stash.contentId,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      return { error: FRIENDLY_ERROR[data.error] ?? "Couldn't score this attempt." };
+    }
+    return { result: data as SubmitResponse };
+  } catch {
+    return { error: "Couldn't reach the server to score this attempt." };
+  } finally {
+    // Either way the attempt is spent: it must not be replayable from
+    // storage, and it has been recorded server-side if it counted.
+    clearAttempt(challengeId);
+  }
+}
+
 export default function ResultPage() {
   const params = useParams();
   const router = useRouter();
@@ -61,52 +93,22 @@ export default function ResultPage() {
   const [submitting, setSubmitting] = useState(true);
   const sentRef = useRef(false);
 
-  const submit = useCallback(async () => {
-    // StrictMode mounts effects twice in development; without this the second
+  useEffect(() => {
+    // StrictMode mounts effects twice in development; without the ref the second
     // run posts the same set and gets a 409 that overwrites a good result.
-    if (sentRef.current) return;
+    if (!user?.id || sentRef.current) return;
     sentRef.current = true;
 
-    const stash = readAttempt(challengeId);
-
-    if (!stash) {
-      setError("That attempt has expired. Play the challenge again to score it.");
-      setSubmitting(false);
-      return;
-    }
-
-    try {
-      const res = await apiFetch("/api/challenges/submit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          answers: stash.answers,
-          secondsTaken: stash.secondsTaken,
-          contentId: stash.contentId,
-        }),
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(FRIENDLY_ERROR[data.error] ?? "Couldn't score this attempt.");
+    scoreAttempt(challengeId).then(async (outcome) => {
+      if ("error" in outcome) {
+        setError(outcome.error);
       } else {
-        setResult(data as SubmitResponse);
+        setResult(outcome.result);
         await refreshUser();
       }
-    } catch {
-      setError("Couldn't reach the server to score this attempt.");
-    } finally {
-      // Either way the attempt is spent: it must not be replayable from
-      // storage, and it has been recorded server-side if it counted.
-      clearAttempt(challengeId);
       setSubmitting(false);
-    }
-  }, [challengeId, refreshUser]);
-
-  useEffect(() => {
-    if (!user?.id) return;
-    submit();
-  }, [user?.id, submit]);
+    });
+  }, [user?.id, challengeId, refreshUser]);
 
   if (submitting) {
     return (

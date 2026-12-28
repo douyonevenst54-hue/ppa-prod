@@ -66,27 +66,30 @@ export default function WalletPage() {
 
   useEffect(() => {
     if (!user?.id) return;
-    fetchWallet();
+    let cancelled = false;
+
+    apiFetch("/api/wallet")
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        setWallet(data);
+        setSessionExpired(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof NotSignedInError) setSessionExpired(true);
+        else console.error("Failed to fetch wallet:", err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
     // Keyed on the user object, not its id: signing in again after an expired
     // session gives the same id, and this has to run again.
   }, [user]);
-
-  async function fetchWallet() {
-    try {
-      const res = await apiFetch("/api/wallet");
-      const data = await res.json();
-      setWallet(data);
-      setSessionExpired(false);
-    } catch (err) {
-      if (err instanceof NotSignedInError) {
-        setSessionExpired(true);
-        return;
-      }
-      console.error("Failed to fetch wallet:", err);
-    } finally {
-      setLoading(false);
-    }
-  }
 
   // The fetch above early-returns when nobody is signed in, so setLoading(false)
   // never ran and this spinner was permanent for every signed-out visitor.

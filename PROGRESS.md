@@ -198,3 +198,26 @@ This branch goes straight to `main` and carries the commits of the open PRs #9, 
 - Bug found, not fixed: `npm run db:seed` crashes the second time it runs, because it looks for its demo rows under different ids than it saves them with. The README says to run it once. Should I fix it?
 - Still waiting from the last entries: the top-up wrongly marked `FAILED` when Pi refuses a repeated call, and the Pi Browser check before merging.
 - One TODO item is left: the ESLint warnings.
+
+## 2026-12-27 — ESLint warnings fixed, React rules back to errors
+
+This branch goes straight to `main` and carries the commits of the open PRs #9, #10, #11, #12 and #13. Merging it lands all of them; or merge those first and it shrinks to this item.
+
+**Done**
+- All 40 remaining warnings are gone, and the four React rules in `eslint.config.mjs` are errors again.
+- Pages now ignore a slow answer to an earlier filter or tab, instead of letting it replace the newer one.
+- Bug fixed on the way: opening `/challenges/daily` directly while signed in kept saying "Sign in with Pi" after sign-in had finished.
+- `src/hooks/usePiAuth.ts` (sign-in) was reorganised. The steps and timeouts are the same.
+- One lint exception stays, with its reason beside it: partner logos on `/discover` use a plain `<img>`, because they can come from any host.
+- `no-unused-vars` now allows `const { secret, ...safe } = row`, which the partner API uses to leave a field out.
+
+**Verification**
+- `npm run lint`: 0 errors, 0 warnings
+- `npm test`: 482 tests passed; `npx tsc --noEmit`, `npm run build` with placeholder env vars: exit 0
+- Ran the old and new builds side by side in Chromium with a fake API and a fake Pi SDK: 30 scenarios covering sign-in, the sign-in callback, and the changed pages. Text and API calls were the same in 29; the other is the daily challenge bug above.
+- No automated test was added for these pages. Nothing was tried in the real Pi Browser.
+
+**Left open / questions for the owner**
+- Check sign-in, a reload while signed in, and one payment in Pi Browser before merging.
+- Every TODO item is now done. What should come next?
+- Still waiting from the last entries: the top-up wrongly marked `FAILED` when Pi refuses a repeated call, and `npm run db:seed` crashing on its second run. Should I fix them?

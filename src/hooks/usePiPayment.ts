@@ -101,7 +101,7 @@ export function usePiPayment() {
             }
           },
 
-          onCancel: (_paymentId: string) => {
+          onCancel: () => {
             onCancel?.();
           },
 

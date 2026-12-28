@@ -106,12 +106,25 @@ const SUBMIT_ERROR: Record<string, string> = {
   unauthenticated: "Sign in with Pi to save your result.",
 };
 
+type DailyOutcome = { data: DailyResponse } | { error: "signin" | "load" };
+
+async function requestDaily(): Promise<DailyOutcome> {
+  try {
+    const res = await apiFetch("/api/challenges/daily");
+    const body = await res.json();
+    if (!res.ok) return { error: body.error === "Not signed in" ? "signin" : "load" };
+    return { data: body as DailyResponse };
+  } catch {
+    return { error: "load" };
+  }
+}
+
 export default function DailyChallengePage() {
   const { user, refreshUser } = useAuth();
 
   const [data, setData] = useState<DailyResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<"signin" | "load" | null>(null);
 
   const [playing, setPlaying] = useState<DailyChallenge | null>(null);
   const [currentQ, setCurrentQ] = useState(0);
@@ -127,30 +140,33 @@ export default function DailyChallengePage() {
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const runStartRef = useRef(0);
 
-  const load = useCallback(async () => {
-    try {
-      const res = await apiFetch("/api/challenges/daily");
-      const body = await res.json();
-      if (!res.ok) {
-        setLoadError(body.error === "Not signed in" ? "signin" : "load");
-        return;
-      }
-      setData(body as DailyResponse);
-    } catch {
-      setLoadError("load");
-    } finally {
-      setLoading(false);
+  const show = useCallback((outcome: DailyOutcome) => {
+    if ("error" in outcome) {
+      setLoadError(outcome.error);
+    } else {
+      setData(outcome.data);
+      setLoadError(null);
     }
+    setLoading(false);
   }, []);
 
+  const load = useCallback(async () => show(await requestDaily()), [show]);
+
   useEffect(() => {
-    if (!user?.id) {
-      setLoading(false);
-      setLoadError("signin");
-      return;
-    }
-    load();
-  }, [user?.id, load]);
+    if (!user?.id) return;
+    let cancelled = false;
+    requestDaily().then((outcome) => {
+      if (!cancelled) show(outcome);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, show]);
+
+  // The clock for a round starts when its first question appears.
+  useEffect(() => {
+    if (playing) runStartRef.current = Date.now();
+  }, [playing]);
 
   const submit = useCallback(
     async (finalAnswers: { questionId: string; answer: string }[]) => {
@@ -233,7 +249,6 @@ export default function DailyChallengePage() {
     setResult(null);
     setSubmitError(null);
     setTimeLeft(challenge.secondsPerQuestion);
-    runStartRef.current = Date.now();
   }
 
   function backToBoard() {
@@ -253,7 +268,7 @@ export default function DailyChallengePage() {
 
   /* ---------------- states ---------------- */
 
-  if (loading) {
+  if (user?.id && loading) {
     return (
       <Shell>
         <div style={{ textAlign: "center", padding: "60px 0", color: "var(--text-secondary)" }}>
@@ -263,7 +278,7 @@ export default function DailyChallengePage() {
     );
   }
 
-  if (loadError === "signin") {
+  if (!user?.id || loadError === "signin") {
     return (
       <Shell>
         <div style={{ textAlign: "center", padding: "60px 16px" }}>

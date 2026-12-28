@@ -23,7 +23,7 @@
  * new. An empty state is an invitation, not a scoreboard of strangers.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { apiFetch } from "@/lib/pi-session";
@@ -83,36 +83,44 @@ interface Summary {
 /** Figures are set in tabular numerals so columns of numbers line up. */
 const FIGURE: React.CSSProperties = { fontVariantNumeric: "tabular-nums" };
 
+type SummaryOutcome = { state: "ready"; data: Summary } | { state: "signin" | "error" };
+
+async function requestSummary(): Promise<SummaryOutcome> {
+  try {
+    const res = await apiFetch("/api/me/summary");
+    if (res.status === 401) return { state: "signin" };
+    if (!res.ok) return { state: "error" };
+    return { state: "ready", data: (await res.json()) as Summary };
+  } catch {
+    return { state: "error" };
+  }
+}
+
 export function HomeDashboard() {
   const { user } = useAuth();
-  const [data, setData] = useState<Summary | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "signin" | "error">("loading");
+  const userId = user?.id;
+  const [loaded, setLoaded] = useState<{ userId: string; summary: SummaryOutcome } | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const res = await apiFetch("/api/me/summary");
-      if (res.status === 401) {
-        setState("signin");
-        return;
-      }
-      if (!res.ok) {
-        setState("error");
-        return;
-      }
-      setData((await res.json()) as Summary);
-      setState("ready");
-    } catch {
-      setState("error");
-    }
-  }, []);
+  const load = async (id: string) => {
+    setLoaded(null);
+    setLoaded({ userId: id, summary: await requestSummary() });
+  };
 
   useEffect(() => {
-    if (!user?.id) {
-      setState("signin");
-      return;
-    }
-    load();
-  }, [user?.id, load]);
+    if (!userId) return;
+    let cancelled = false;
+    requestSummary().then((summary) => {
+      if (!cancelled) setLoaded({ userId, summary });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  // A summary only counts for the player it was fetched for.
+  const current = loaded && loaded.userId === userId ? loaded.summary : null;
+  const state = !userId ? "signin" : (current?.state ?? "loading");
+  const data = current?.state === "ready" ? current.data : null;
 
   if (state === "loading") {
     return <Resting>Loading your day…</Resting>;
@@ -138,7 +146,7 @@ export function HomeDashboard() {
         <div style={{ fontSize: 14, marginBottom: 12 }}>Couldn&apos;t load your day.</div>
         <button
           className="btn-primary"
-          onClick={() => { setState("loading"); load(); }}
+          onClick={() => { if (userId) load(userId); }}
           style={{ background: "transparent", border: "1px solid var(--border)" }}
         >
           Try again

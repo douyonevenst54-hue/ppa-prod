@@ -23,7 +23,7 @@ const IS_TESTNET = process.env.NEXT_PUBLIC_PI_NETWORK !== "mainnet";
 type Status = "idle" | "paying" | "done" | "error";
 
 export default function TopUpPanel() {
-  const { user, refreshUser, canPay, origin } = useAuth();
+  const { user, refreshUser, origin } = useAuth();
   const [selected, setSelected] = useState(1);
   const [status, setStatus] = useState<Status>("idle");
   const [message, setMessage] = useState("");

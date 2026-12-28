@@ -20,7 +20,7 @@
  *    "nobody has written one yet", and the second case offers to fix itself.
  */
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 
 const CATEGORIES = ["ALL", "FINANCE", "SPORTS", "TECH", "POLITICS", "SOCIAL", "GENERAL"];
@@ -64,38 +64,38 @@ function timeLeft(endsAt: string): string {
 
 export default function PollsPage() {
   const [polls, setPolls] = useState<Poll[]>([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("ALL");
   const [sort, setSort] = useState("popular");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  // Loading until the list on screen is the one for these filters.
+  const url = `/api/polls?${new URLSearchParams({ search: debouncedSearch, category, sort })}`;
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const loading = loadedUrl !== url;
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 400);
     return () => clearTimeout(timer);
   }, [search]);
 
-  const fetchPolls = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        search: debouncedSearch,
-        category,
-        sort,
-      });
-      const res = await fetch(`/api/polls?${params}`);
-      const data = await res.json();
-      setPolls(data.polls || []);
-    } catch (err) {
-      console.error("Failed to fetch:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [debouncedSearch, category, sort]);
-
   useEffect(() => {
-    fetchPolls();
-  }, [fetchPolls]);
+    let cancelled = false;
+
+    fetch(url)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled) setPolls(data.polls || []);
+      })
+      .catch((err) => console.error("Failed to fetch:", err))
+      .finally(() => {
+        if (!cancelled) setLoadedUrl(url);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
 
   const hasFilters = debouncedSearch !== "" || category !== "ALL";
 

@@ -30,27 +30,30 @@ export default function CreatorPage() {
 
   useEffect(() => {
     if (!user?.id) return;
-    fetchStats();
+    let cancelled = false;
+
+    apiFetch("/api/creator/stats")
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (data.stats) setStats(data.stats);
+        setSessionExpired(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof NotSignedInError) setSessionExpired(true);
+        else console.error("Failed to fetch creator stats:", err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
     // Keyed on the user object, not its id: signing in again after an expired
     // session gives the same id, and this has to run again.
   }, [user]);
-
-  async function fetchStats() {
-    try {
-      const res = await apiFetch("/api/creator/stats");
-      const data = await res.json();
-      if (data.stats) setStats(data.stats);
-      setSessionExpired(false);
-    } catch (err) {
-      if (err instanceof NotSignedInError) {
-        setSessionExpired(true);
-        return;
-      }
-      console.error("Failed to fetch creator stats:", err);
-    } finally {
-      setLoading(false);
-    }
-  }
 
   // Without this the page rendered its zero-initialised stats to a signed-out
   // visitor — "0 PPA earned, 0 predictions" presented as their own record,
