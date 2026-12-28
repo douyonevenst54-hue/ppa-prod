@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 
 const CATEGORIES = ["ALL", "FINANCE", "SPORTS", "TECH", "POLITICS", "SOCIAL", "GENERAL"];
@@ -43,11 +43,15 @@ function timeLeft(endsAt: string): string {
 
 export default function PredictionsPage() {
   const [predictions, setPredictions] = useState<Prediction[]>([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("ALL");
   const [sort, setSort] = useState("newest");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+
+  // Loading until the list on screen is the one for these filters.
+  const url = `/api/predictions?${new URLSearchParams({ search: debouncedSearch, category, sort })}`;
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const loading = loadedUrl !== url;
 
   // Debounce search
   useEffect(() => {
@@ -55,27 +59,23 @@ export default function PredictionsPage() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  const fetchPredictions = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        search: debouncedSearch,
-        category,
-        sort,
-      });
-      const res = await fetch(`/api/predictions?${params}`);
-      const data = await res.json();
-      setPredictions(data.predictions || []);
-    } catch (err) {
-      console.error("Failed to fetch:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [debouncedSearch, category, sort]);
-
   useEffect(() => {
-    fetchPredictions();
-  }, [fetchPredictions]);
+    let cancelled = false;
+
+    fetch(url)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled) setPredictions(data.predictions || []);
+      })
+      .catch((err) => console.error("Failed to fetch:", err))
+      .finally(() => {
+        if (!cancelled) setLoadedUrl(url);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
 
   return (
     <div style={{ padding: "0 0 80px 0" }}>

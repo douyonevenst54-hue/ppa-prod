@@ -15,7 +15,7 @@
  * as the user base grows — recomputing it later would be a different answer.
  */
 
-import { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   RealmInputs,

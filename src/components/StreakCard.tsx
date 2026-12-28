@@ -53,6 +53,16 @@ function milestoneProgress(days: number): { next: number | null; pct: number } {
   return { next: next - days, pct: ((days - prev) / (next - prev)) * 100 };
 }
 
+/** Null when the streak could not be loaded. */
+async function requestStreak(): Promise<StreakData | null> {
+  try {
+    const res = await apiFetch("/api/streak");
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function StreakCard() {
   const { user, refreshUser } = useAuth();
   const [streak, setStreak] = useState<StreakData | null>(null);
@@ -63,33 +73,25 @@ export default function StreakCard() {
   const [unavailable, setUnavailable] = useState(false);
   const [message, setMessage] = useState("");
 
-  const fetchStreak = useCallback(async () => {
-    try {
-      const res = await apiFetch("/api/streak");
-      if (res.ok) {
-        setStreak(await res.json());
-        setUnavailable(false);
-      } else {
-        setUnavailable(true);
-      }
-    } catch {
-      setUnavailable(true);
-    } finally {
-      setLoading(false);
-    }
+  const show = useCallback((loaded: StreakData | null) => {
+    if (loaded) setStreak(loaded);
+    setUnavailable(!loaded);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
     // Don't ask when nobody is signed in. apiFetch re-authenticates once on a
     // 401 by calling the Pi SDK, and that call never settles without a user to
-    // answer it — so the `finally` never ran and the card sat on "Loading
-    // streak..." for the whole visit.
-    if (!user?.id) {
-      setLoading(false);
-      return;
-    }
-    void fetchStreak();
-  }, [user?.id, fetchStreak]);
+    // answer it.
+    if (!user?.id) return;
+    let cancelled = false;
+    requestStreak().then((loaded) => {
+      if (!cancelled) show(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, show]);
 
   const handleCheckIn = async () => {
     if (claiming) return;
@@ -144,7 +146,7 @@ export default function StreakCard() {
           onClick={() => {
             setUnavailable(false);
             setLoading(true);
-            void fetchStreak();
+            void requestStreak().then(show);
           }}
         >
           Try again

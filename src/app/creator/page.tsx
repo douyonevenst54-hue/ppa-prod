@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
-import { apiFetch } from "@/lib/pi-session";
+import { apiFetch, NotSignedInError } from "@/lib/pi-session";
 import SignedOut from "@/components/SignedOut";
 
 interface CreatorStats {
@@ -24,28 +24,41 @@ export default function CreatorPage() {
     challenges: 0,
   });
   const [loading, setLoading] = useState(true);
+  // The profile can be restored from cache while the Pi token is missing or
+  // expired. Then there is a user but no session, and the route answers 401.
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   useEffect(() => {
     if (!user?.id) return;
-    fetchStats();
-  }, [user?.id]);
+    let cancelled = false;
 
-  async function fetchStats() {
-    try {
-      const res = await apiFetch(`/api/creator/stats?userId=${user?.id}`);
-      const data = await res.json();
-      if (data.stats) setStats(data.stats);
-    } catch (err) {
-      console.error("Failed to fetch creator stats:", err);
-    } finally {
-      setLoading(false);
-    }
-  }
+    apiFetch("/api/creator/stats")
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (data.stats) setStats(data.stats);
+        setSessionExpired(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof NotSignedInError) setSessionExpired(true);
+        else console.error("Failed to fetch creator stats:", err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // Keyed on the user object, not its id: signing in again after an expired
+    // session gives the same id, and this has to run again.
+  }, [user]);
 
   // Without this the page rendered its zero-initialised stats to a signed-out
   // visitor — "0 PPA earned, 0 predictions" presented as their own record,
   // which is a number the app invented rather than one it knows.
-  if (!user && status !== "loading") {
+  if (sessionExpired || (!user && status !== "loading")) {
     return (
       <SignedOut title="Creator hub">
         Write predictions, polls and challenges for other players, and earn PPA

@@ -10,7 +10,7 @@ import {
   base64ToBytes,
   Ed25519Error,
 } from "@/lib/crypto/ed25519";
-import { canonicalize, canonicalBytes } from "@/lib/crypto/canonical";
+import { canonicalBytes } from "@/lib/crypto/canonical";
 
 // ---------------------------------------------------------------------------
 // base64 helpers

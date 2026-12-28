@@ -1,15 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
+  // The user comes from the session only. A userId in the query is ignored:
+  // it used to be trusted, which let anyone read anyone's stats.
+  const session = await getSessionUser(req);
+  if (!session) {
+    return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  }
+  const userId = session.id;
+
   try {
-    const { searchParams } = new URL(req.url);
-    const userId = searchParams.get("userId");
-
-    if (!userId) {
-      return NextResponse.json({ error: "userId required" }, { status: 400 });
-    }
-
     const content = await prisma.content.findMany({
       where: { creatorId: userId },
       select: {

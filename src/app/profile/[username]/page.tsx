@@ -85,24 +85,26 @@ export default function PublicProfilePage() {
   const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
-    fetchProfile();
-  }, [username]);
+    let cancelled = false;
 
-  async function fetchProfile() {
-    try {
-      const res = await fetch(`/api/profile/${username}`);
-      const data = await res.json();
-      if (data.error) {
-        setNotFound(true);
-      } else {
-        setProfile(data.user);
-      }
-    } catch {
-      setNotFound(true);
-    } finally {
-      setLoading(false);
-    }
-  }
+    fetch(`/api/profile/${username}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (data.error) setNotFound(true);
+        else setProfile(data.user);
+      })
+      .catch(() => {
+        if (!cancelled) setNotFound(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [username]);
 
   if (loading) {
     return (

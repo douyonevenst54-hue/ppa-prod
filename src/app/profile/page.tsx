@@ -56,7 +56,7 @@ function getStreakMultiplier(streakDays: number): string {
 }
 
 export default function ProfilePage() {
-  const { user, status, forceReauth, signOut } = useAuth();
+  const { user, status, signOut } = useAuth();
 
   // Only "loading" is loading. For a signed-out visitor — which, now that the
   // app opens outside Pi Browser, is most first-time visitors — this said

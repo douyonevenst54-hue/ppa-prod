@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
+import { readBody, CreateChallengeSchema } from "@/lib/content-schemas";
 
 export async function GET(req: NextRequest) {
   try {
@@ -50,15 +51,15 @@ export async function POST(req: NextRequest) {
   }
   const creatorId = session.id;
 
+  // A bad body is a 400 with a readable message, not a 500 from Prisma.
+  const parsed = await readBody(req, CreateChallengeSchema);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error, issues: parsed.issues }, { status: 400 });
+  }
+
   try {
-    const {
-      title,
-      category,
-      difficulty,
-      questions,
-      rewardPool,
-      durationDays,
-    } = await req.json();
+    const { title, category, difficulty, questions, rewardPool, durationDays } =
+      parsed.data;
 
     const endsAt = new Date();
     endsAt.setDate(endsAt.getDate() + durationDays);
@@ -70,20 +71,15 @@ export async function POST(req: NextRequest) {
         category,
         type: "challenge",
         status: "ACTIVE",
-        rewardPool: rewardPool || 0,
+        rewardPool,
         endsAt,
         questions: {
-          create: questions.map((q: {
-            text: string;
-            options: string[];
-            correctAnswer: string;
-            timeSeconds: number;
-          }) => ({
+          create: questions.map((q) => ({
             text: q.text,
             options: q.options,
             correctAnswer: q.correctAnswer,
             category,
-            difficulty: difficulty || "MEDIUM",
+            difficulty,
             qualityScore: 7,
           })),
         },

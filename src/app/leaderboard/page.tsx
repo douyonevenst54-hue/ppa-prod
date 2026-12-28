@@ -55,11 +55,12 @@ export default function LeaderboardPage() {
   const [activeTab, setActiveTab] = useState(0);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [note, setNote] = useState("");
-  const [loading, setLoading] = useState(true);
+  // The tab the entries on screen belong to; null before the first load.
+  const [loadedTab, setLoadedTab] = useState<number | null>(null);
+  const loading = loadedTab !== activeTab;
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
 
     fetch(`/api/leaderboard?board=${TABS[activeTab].board}`)
       .then((r) => r.json())
@@ -70,7 +71,7 @@ export default function LeaderboardPage() {
       })
       .catch(console.error)
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setLoadedTab(activeTab);
       });
 
     return () => {

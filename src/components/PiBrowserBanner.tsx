@@ -1,9 +1,32 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useSyncExternalStore } from "react";
 import { useAuth } from "./AuthProvider";
 
 const DISMISS_KEY = "ppa_banner_dismissed";
+
+// Read from storage once per page load. The server renders it as dismissed, so
+// the banner never flashes for someone who closed it before.
+let dismissedNow: boolean | null = null;
+const listeners = new Set<() => void>();
+
+function readDismissed(): boolean {
+  dismissedNow ??= localStorage.getItem(DISMISS_KEY) === "true";
+  return dismissedNow;
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function handleDismiss() {
+  localStorage.setItem(DISMISS_KEY, "true");
+  dismissedNow = true;
+  listeners.forEach((listener) => listener());
+}
 
 export default function PiBrowserBanner({
   children,
@@ -11,18 +34,9 @@ export default function PiBrowserBanner({
   children: React.ReactNode;
 }) {
   const { status, signInWithWeb, webSignInAvailable } = useAuth();
-  const [dismissed, setDismissed] = useState(true); // start hidden to avoid flash
-
-  useEffect(() => {
-    setDismissed(localStorage.getItem(DISMISS_KEY) === "true");
-  }, []);
+  const dismissed = useSyncExternalStore(subscribe, readDismissed, () => true);
 
   const showBanner = status === "public" && !dismissed;
-
-  function handleDismiss() {
-    localStorage.setItem(DISMISS_KEY, "true");
-    setDismissed(true);
-  }
 
   // ── WHY THERE IS NO LONGER A FULL-SCREEN LOADER ───────────────────────
   //

@@ -21,6 +21,17 @@ interface Poll {
   pollOptions: PollOption[];
 }
 
+async function requestPoll(pollId: string): Promise<Poll | null> {
+  try {
+    const res = await fetch(`/api/polls/${pollId}`);
+    const data = await res.json();
+    return data.poll ?? null;
+  } catch (err) {
+    console.error("Failed to fetch poll:", err);
+    return null;
+  }
+}
+
 export default function PollVotePage() {
   const params = useParams();
   const pollId = params.id as string;
@@ -36,20 +47,16 @@ export default function PollVotePage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    fetchPoll();
-  }, [pollId]);
-
-  async function fetchPoll() {
-    try {
-      const res = await fetch(`/api/polls/${pollId}`);
-      const data = await res.json();
-      if (data.poll) setPoll(data.poll);
-    } catch (err) {
-      console.error("Failed to fetch poll:", err);
-    } finally {
+    let cancelled = false;
+    requestPoll(pollId).then((loaded) => {
+      if (cancelled) return;
+      if (loaded) setPoll(loaded);
       setLoading(false);
-    }
-  }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pollId]);
 
   const totalVotes = poll?.pollOptions.reduce((sum, o) => sum + o.voteCount, 0) || 0;
 
@@ -82,7 +89,8 @@ export default function PollVotePage() {
 
       setPpaEarned(data.ppaEarned || 5);
       await refreshUser();
-      await fetchPoll();
+      const updated = await requestPoll(pollId);
+      if (updated) setPoll(updated);
       setVoted(true);
     } catch {
       setError("Failed to submit vote. Try again.");

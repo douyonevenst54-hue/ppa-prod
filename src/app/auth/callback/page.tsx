@@ -86,6 +86,44 @@ function describe(error: string): { title: string; detail: string; canRetry: boo
   }
 }
 
+/**
+ * Steps 1 to 4 above. Everything up to the token exchange runs before the
+ * first await, so the fragment is gone from the address bar straight away.
+ */
+async function finishSignIn(
+  exchange: (accessToken: string) => Promise<void>,
+): Promise<{ ok: true; returnTo: string } | { ok: false; error: string }> {
+  const result = parseAuthFragment(window.location.hash);
+
+  // Strip the fragment before anything else happens with it.
+  try {
+    window.history.replaceState(null, "", window.location.pathname);
+  } catch {
+    // Non-fatal; the navigation afterwards replaces the URL anyway.
+  }
+
+  let storedState: string | null = null;
+  let storedReturn: string | null = null;
+  try {
+    storedState = window.sessionStorage.getItem(STATE_KEY);
+    storedReturn = window.sessionStorage.getItem(RETURN_KEY);
+    window.sessionStorage.removeItem(STATE_KEY);
+    window.sessionStorage.removeItem(RETURN_KEY);
+  } catch {
+    // Storage blocked. With no stored state the check below refuses.
+  }
+
+  if (!result.ok) return { ok: false, error: result.error };
+  if (!stateMatches(result.state, storedState)) return { ok: false, error: "state_mismatch" };
+
+  try {
+    await exchange(result.accessToken);
+  } catch {
+    return { ok: false, error: "exchange_failed" };
+  }
+  return { ok: true, returnTo: safeReturnTo(storedReturn) };
+}
+
 export default function AuthCallbackPage() {
   const router = useRouter();
   const { completeWebSignIn, signInWithWeb, webSignInAvailable } = useAuth();
@@ -98,60 +136,10 @@ export default function AuthCallbackPage() {
     if (started.current) return;
     started.current = true;
 
-    const hash = window.location.hash;
-    const result = parseAuthFragment(hash);
-
-    // Strip the fragment before anything else happens with it.
-    try {
-      window.history.replaceState(null, "", window.location.pathname);
-    } catch {
-      // Non-fatal; the navigation below replaces the URL anyway.
-    }
-
-    const storedState = (() => {
-      try {
-        return window.sessionStorage.getItem(STATE_KEY);
-      } catch {
-        return null;
-      }
-    })();
-
-    const returnTo = safeReturnTo(
-      (() => {
-        try {
-          return window.sessionStorage.getItem(RETURN_KEY);
-        } catch {
-          return null;
-        }
-      })(),
-    );
-
-    const clearStash = () => {
-      try {
-        window.sessionStorage.removeItem(STATE_KEY);
-        window.sessionStorage.removeItem(RETURN_KEY);
-      } catch {
-        // ignore
-      }
-    };
-
-    if (!result.ok) {
-      clearStash();
-      setPhase({ kind: "failed", ...describe(result.error) });
-      return;
-    }
-
-    if (!stateMatches(result.state, storedState)) {
-      clearStash();
-      setPhase({ kind: "failed", ...describe("state_mismatch") });
-      return;
-    }
-
-    clearStash();
-
-    completeWebSignIn(result.accessToken)
-      .then(() => router.replace(returnTo))
-      .catch(() => setPhase({ kind: "failed", ...describe("exchange_failed") }));
+    finishSignIn(completeWebSignIn).then((outcome) => {
+      if (outcome.ok) router.replace(outcome.returnTo);
+      else setPhase({ kind: "failed", ...describe(outcome.error) });
+    });
   }, [completeWebSignIn, router]);
 
   return (

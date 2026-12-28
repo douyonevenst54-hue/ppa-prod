@@ -73,8 +73,43 @@ function timeLeft(endsAt: string): string {
   return `${hours}h left`;
 }
 
+interface QuestionStat {
+  category: string;
+  _count: { id: number };
+}
+
+interface PredictionsResponse {
+  error?: string;
+  predictions?: AdminPrediction[];
+}
+
+interface QuestionsResponse {
+  error?: string;
+  questions?: Question[];
+  stats?: QuestionStat[];
+}
+
+async function requestPredictions(userId: string): Promise<PredictionsResponse> {
+  try {
+    const res = await apiFetch(`/api/admin/predictions?userId=${userId}`);
+    return await res.json();
+  } catch {
+    return { error: "Failed to load predictions" };
+  }
+}
+
+async function requestQuestions(userId: string, category: string): Promise<QuestionsResponse> {
+  try {
+    const res = await apiFetch(`/api/admin/questions?userId=${userId}&category=${category}`);
+    return await res.json();
+  } catch {
+    return { error: "Failed to load questions" };
+  }
+}
+
 export default function AdminPage() {
   const { user, loading: authLoading } = useAuth();
+  const userId = user?.id;
   const [activeTab, setActiveTab] = useState<"predictions" | "questions">("predictions");
 
   // Predictions state
@@ -86,38 +121,55 @@ export default function AdminPage() {
 
   // Questions state
   const [questions, setQuestions] = useState<Question[]>([]);
-  const [questionStats, setQuestionStats] = useState<{ category: string; _count: { id: number } }[]>([]);
-  const [qLoading, setQLoading] = useState(false);
+  const [questionStats, setQuestionStats] = useState<QuestionStat[]>([]);
   const [questionFilter, setQuestionFilter] = useState("ALL");
+  // The filter the questions on screen were fetched for; null before the first.
+  const [loadedFilter, setLoadedFilter] = useState<string | null>(null);
+  const qLoading = loadedFilter !== questionFilter;
 
   const [error, setError] = useState("");
 
-  const fetchPredictions = useCallback(async () => {
-    if (!user?.id) return;
-    try {
-      const res = await apiFetch(`/api/admin/predictions?userId=${user.id}`);
-      const data = await res.json();
-      if (data.error) { setError(data.error); return; }
-      setPredictions(data.predictions || []);
-    } catch { setError("Failed to load predictions"); }
-    finally { setPredLoading(false); }
-  }, [user?.id]);
+  const showPredictions = useCallback((data: PredictionsResponse) => {
+    if (data.error) setError(data.error);
+    else setPredictions(data.predictions || []);
+    setPredLoading(false);
+  }, []);
 
-  const fetchQuestions = useCallback(async () => {
-    if (!user?.id) return;
-    setQLoading(true);
-    try {
-      const res = await apiFetch(`/api/admin/questions?userId=${user.id}&category=${questionFilter}`);
-      const data = await res.json();
-      if (data.error) { setError(data.error); return; }
-      setQuestions(data.questions || []);
-      setQuestionStats(data.stats || []);
-    } catch { setError("Failed to load questions"); }
-    finally { setQLoading(false); }
-  }, [user?.id, questionFilter]);
+  const reloadPredictions = async () => {
+    if (userId) showPredictions(await requestPredictions(userId));
+  };
 
-  useEffect(() => { fetchPredictions(); }, [fetchPredictions]);
-  useEffect(() => { if (activeTab === "questions") fetchQuestions(); }, [activeTab, fetchQuestions]);
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    requestPredictions(userId).then((data) => {
+      if (!cancelled) showPredictions(data);
+    });
+    return () => { cancelled = true; };
+  }, [userId, showPredictions]);
+
+  useEffect(() => {
+    if (!userId || activeTab !== "questions") return;
+    let cancelled = false;
+    requestQuestions(userId, questionFilter).then((data) => {
+      if (cancelled) return;
+      if (data.error) {
+        setError(data.error);
+      } else {
+        setQuestions(data.questions || []);
+        setQuestionStats(data.stats || []);
+      }
+      setLoadedFilter(questionFilter);
+    });
+    return () => { cancelled = true; };
+  }, [userId, activeTab, questionFilter]);
+
+  const openTab = (tab: "predictions" | "questions") => {
+    if (tab === activeTab) return;
+    // Opening the questions tab fetches them again.
+    if (tab === "questions") setLoadedFilter(null);
+    setActiveTab(tab);
+  };
 
   const handleResolve = async (contentId: string, correctAnswer: string) => {
     if (!user?.id || resolving) return;
@@ -131,7 +183,7 @@ export default function AdminPage() {
       const data = await res.json();
       if (data.error) { setError(data.error); return; }
       setResults(prev => ({ ...prev, [contentId]: data }));
-      await fetchPredictions();
+      await reloadPredictions();
     } catch { setError("Failed to resolve"); }
     finally { setResolving(null); }
   };
@@ -215,7 +267,7 @@ export default function AdminPage() {
             { value: "predictions", label: "🎯 Predictions" },
             { value: "questions", label: "🧠 Question Bank" },
           ].map((tab) => (
-            <button key={tab.value} onClick={() => setActiveTab(tab.value as never)} style={{
+            <button key={tab.value} onClick={() => openTab(tab.value as never)} style={{
               flex: 1, padding: "10px 8px", borderRadius: 10, border: "none",
               background: activeTab === tab.value ? "var(--accent-primary)" : "transparent",
               color: activeTab === tab.value ? "white" : "var(--text-secondary)",
@@ -241,7 +293,7 @@ export default function AdminPage() {
         {activeTab === "predictions" && (
           <>
             {user && (
-              <CreateMatchForm userId={user.id} onCreated={fetchPredictions} />
+              <CreateMatchForm userId={user.id} onCreated={reloadPredictions} />
             )}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginBottom: 16 }}>
               {[

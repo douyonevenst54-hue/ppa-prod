@@ -94,7 +94,7 @@ async function main() {
     }
   }
 
-  for (const [key, q] of wanted) {
+  for (const key of wanted.keys()) {
     if (!haveHandChecked.has(key)) toInsert.push(key);
   }
 
